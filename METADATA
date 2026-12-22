@@ -1,0 +1,8 @@
+name: "stm32mp2-external-dt"
+description: "Device trees for the STM32MP25 DK and EVAL boards (Linux, TF-A, U-Boot, TF-M, MCUboot)."
+third_party {
+  homepage: "https://www.st.com/"
+  version: "v6.2.1"
+  last_upgrade_date { year: 2026 month: 10 day: 23 }
+  license_type: NOTICE
+}

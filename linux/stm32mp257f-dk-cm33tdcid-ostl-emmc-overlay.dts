@@ -76,6 +76,22 @@
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
 		};
+
+		wm8960_mclk: wm8960-mclk {
+			clock-frequency = <12288000>;
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+		};
+	};
+
+	/* ReSpeaker 2-Mics Pi HAT: WM8960 class-D speaker amp 5V rail
+	 * (from the GPIO expansion connector 5V pins, always on). */
+	wm8960_spkvdd: regulator-wm8960-spkvdd {
+		compatible = "regulator-fixed";
+		regulator-name = "wm8960_spkvdd";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		regulator-always-on;
 	};
 
 	dmic0: dmic-0 {
@@ -195,6 +211,26 @@
 		compatible = "audio-graph-card";
 		label = "STM32MP25-DK";
 		dais = <&i2s2_port &mdf1_port0 &mdf1_port1>;
+		status = "okay";
+	};
+
+	sound_wm8960: sound-wm8960 {
+		compatible = "audio-graph-card";
+		label = "seeed-2mic-card";
+		widgets = "Microphone", "Mic Jack",
+			  "Line", "Line In",
+			  "Line", "Line Out",
+			  "Speaker", "Speaker",
+			  "Headphone", "Headphone Jack";
+		routing = "Headphone Jack", "HP_L",
+			  "Headphone Jack", "HP_R",
+			  "Speaker", "SPK_LP",
+			  "Speaker", "SPK_LN",
+			  "LINPUT1", "Mic Jack",
+			  "LINPUT3", "Mic Jack",
+			  "RINPUT1", "Mic Jack",
+			  "RINPUT2", "Mic Jack";
+		dais = <&sai4a_port &sai4b_port>;
 		status = "okay";
 	};
 
@@ -467,7 +503,56 @@
 	pinctrl-1 = <&i2c8_sleep_pins_a>;
 	pinctrl-0 = <&i2c8_pins_a>;
 	pinctrl-names = "default", "sleep";
-	status = "disabled";
+	status = "okay";
+
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	st21nfc: nfc@8 {
+		compatible = "st,st21nfc";
+		reg = <0x08>;
+		reset-gpios = <&gpioz 0 GPIO_ACTIVE_HIGH>;
+		irq-gpios = <&gpioz 9 GPIO_ACTIVE_HIGH>;
+		status = "okay";
+	};
+
+	wm8960: audio-codec@1a {
+		compatible = "wlf,wm8960";
+		reg = <0x1a>;
+		#sound-dai-cells = <0>;
+		DCVDD-supply = <&scmi_v3v3>;
+		DBVDD-supply = <&scmi_v3v3>;
+		AVDD-supply = <&scmi_v3v3>;
+		SPKVDD1-supply = <&wm8960_spkvdd>;
+		SPKVDD2-supply = <&wm8960_spkvdd>;
+		clocks = <&wm8960_mclk>;
+		clock-names = "mclk";
+		wlf,shared-lrclk;
+		status = "okay";
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			wm8960_tx_port: port@0 {
+				reg = <0>;
+				wm8960_tx_endpoint: endpoint {
+					remote-endpoint = <&sai4b_endpoint>;
+					frame-master;
+					bitclock-master;
+				};
+			};
+
+			wm8960_rx_port: port@1 {
+				reg = <1>;
+				wm8960_rx_endpoint: endpoint {
+					remote-endpoint = <&sai4a_endpoint>;
+					frame-master;
+					bitclock-master;
+				};
+			};
+		};
+	};
 };
 
 &i2s2 {
@@ -490,6 +575,42 @@
 
 &ipcc1 {
 	status = "okay";
+};
+
+&sai4 {
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&sai4_pins_a>;
+	pinctrl-1 = <&sai4_sleep_pins_a>;
+	status = "okay";
+
+	sai4a: audio-controller@40340004 {
+		dma-names = "rx";
+		dmas = <&hpdma 79 0x43 0x12>;
+		status = "okay";
+
+		sai4a_port: port {
+			sai4a_endpoint: endpoint {
+				remote-endpoint = <&wm8960_rx_endpoint>;
+				format = "i2s";
+				dai-tdm-slot-num = <2>;
+			};
+		};
+	};
+
+	sai4b: audio-controller@40340024 {
+		dma-names = "tx";
+		st,sync = <&sai4a 2>;
+		dmas = <&hpdma 80 0x43 0x21>;
+		status = "okay";
+
+		sai4b_port: port {
+			sai4b_endpoint: endpoint {
+				remote-endpoint = <&wm8960_tx_endpoint>;
+				format = "i2s";
+				dai-tdm-slot-num = <2>;
+			};
+		};
+	};
 };
 
 /* use LPTIMER with tick broadcast for suspend mode */

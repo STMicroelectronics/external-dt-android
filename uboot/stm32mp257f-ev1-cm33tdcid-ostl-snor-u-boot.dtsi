@@ -49,11 +49,11 @@
 			reg = <0x01380000 0x00100000>;
 		};
 		partition@1480000 {
-			label = "metadata1";
+			label = "fwumeta1";
 			reg = <0x01480000 0x00040000>;
 		};
 		partition@14c0000 {
-			label = "metadata1";
+			label = "fwumeta2";
 			reg = <0x014c0000 0x00040000>;
 		};
 		partition@1500000 {

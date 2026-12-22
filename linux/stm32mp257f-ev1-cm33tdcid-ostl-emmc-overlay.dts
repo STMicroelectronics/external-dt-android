@@ -80,6 +80,22 @@
 			compatible = "fixed-clock";
 			clock-frequency = <100000000>;
 		};
+
+		wm8960_mclk: wm8960_mclk {
+			#clock-cells = <0>;
+			compatible = "fixed-clock";
+			clock-frequency = <12288000>;
+		};
+	};
+
+	/* ReSpeaker 2-Mics Pi HAT: WM8960 class-D speaker amp 5V rail
+	 * (from the GPIO expansion connector 5V pins, always on). */
+	wm8960_spkvdd: regulator-wm8960-spkvdd {
+		compatible = "regulator-fixed";
+		regulator-name = "wm8960_spkvdd";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		regulator-always-on;
 	};
 
 	gpio-keys {
@@ -172,6 +188,28 @@
 		dais = <&i2s2_port>;
 		status = "disabled";
 	};
+
+	sound_wm8960: sound-wm8960 {
+ 		compatible = "audio-graph-card";
+		label = "seeed-2mic-card";
+		widgets =
+			"Microphone", "Mic Jack",
+			"Line", "Line In",
+			"Line", "Line Out",
+			"Speaker", "Speaker",
+			"Headphone", "Headphone Jack";
+		routing =
+			"Headphone Jack", "HP_L",
+			"Headphone Jack", "HP_R",
+			"Speaker", "SPK_LP",
+			"Speaker", "SPK_LN",
+			"LINPUT1", "Mic Jack",
+			"LINPUT3", "Mic Jack",
+			"RINPUT1", "Mic Jack",
+			"RINPUT2", "Mic Jack";
+		dais = <&sai2a_port &sai2b_port>;
+		status = "okay";
+ 	};
 
 	uio_fwu_shmem: uio-fwu-shmem@81300000 {
 		compatible = "uio-fwu-shmem";
@@ -501,7 +539,45 @@
 	i2c-scl-rising-time-ns = <57>;
 	i2c-scl-falling-time-ns = <7>;
 	clock-frequency = <400000>;
-	status = "disabled";
+	status = "okay";
+
+	wm8960: audio-codec@1a {
+		compatible = "wlf,wm8960";
+		reg = <0x1a>;
+		#sound-dai-cells = <0>;
+		DCVDD-supply = <&scmi_v3v3>;
+		DBVDD-supply = <&scmi_v3v3>;
+		AVDD-supply = <&scmi_v3v3>;
+		SPKVDD1-supply = <&wm8960_spkvdd>;
+		SPKVDD2-supply = <&wm8960_spkvdd>;
+		clocks = <&wm8960_mclk>;
+		clock-names = "mclk";
+		wlf,shared-lrclk;
+		status = "okay";
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			wm8960_tx_port: port@0 {
+				reg = <0>;
+				wm8960_tx_endpoint: endpoint {
+					remote-endpoint = <&sai2b_endpoint>;
+					frame-master;
+					bitclock-master;
+				};
+			};
+
+			wm8960_rx_port: port@1 {
+				reg = <1>;
+				wm8960_rx_endpoint: endpoint {
+					remote-endpoint = <&sai2a_endpoint>;
+					frame-master;
+					bitclock-master;
+				};
+			};
+		};
+	};
 };
 
 &i2s2 {
@@ -638,6 +714,42 @@
 
 &rtc {
 	status = "okay";
+};
+
+&sai2 {
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&sai2_pins_a>;
+	pinctrl-1 = <&sai2_sleep_pins_a>;
+	status = "okay";
+
+	sai2a: audio-controller@402a0004 {
+		dma-names = "rx";
+		dmas = <&hpdma 75 0x43 0x12>;
+		status = "okay";
+
+		sai2a_port: port {
+			sai2a_endpoint: endpoint {
+				remote-endpoint = <&wm8960_rx_endpoint>;
+				format = "i2s";
+				dai-tdm-slot-num = <2>;
+			};
+		};
+	};
+
+	sai2b: audio-controller@402a0024 {
+		dma-names = "tx";
+		st,sync = <&sai2a 2>;
+		dmas = <&hpdma 76 0x43 0x21>;
+		status = "okay";
+
+		sai2b_port: port {
+			sai2b_endpoint: endpoint {
+				remote-endpoint = <&wm8960_tx_endpoint>;
+				format = "i2s";
+				dai-tdm-slot-num = <2>;
+			};
+		};
+	};
 };
 
 &scmi_regu {
